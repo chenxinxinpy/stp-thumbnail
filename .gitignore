@@ -1,0 +1,30 @@
+# Build outputs
+build/
+build_simple/
+bin/*.dll
+bin/*.lib
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CMakeLists.txt.user
+
+# Logs
+*.log
+
+# Test files
+test*.ps1
+test*.stp
+
+# OpenCascade (external dependency)
+opencascade/
+3rdparty-vc14-64/
