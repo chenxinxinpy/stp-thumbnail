@@ -72,7 +72,7 @@ set(OCCT_LIBS
 link_directories(${OPENCASCADE_LIB_DIR})
 
 # Source files - switch between simple and full version
-set(SIMPLE_BUILD ON)  # Set to ON to build without OpenCascade
+set(SIMPLE_BUILD OFF)  # Use Python backend for STEP rendering
 
 # Use static CRT to avoid DLL dependencies
 set(CompilerFlags CMAKE_CXX_FLAGS_RELEASE CMAKE_CXX_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE CMAKE_C_FLAGS_DEBUG)
@@ -80,11 +80,16 @@ foreach(flag ${CompilerFlags})
   string(REPLACE "/MD" "/MT" ${flag} "${${flag}}")
 endforeach()
 
+# Always use StepThumbnailProvider for rendering logic
+# But OpenCascade support depends on SIMPLE_BUILD
 if(SIMPLE_BUILD)
     set(SOURCES
-        src/UltraThumb.cpp
+        src/StepThumbnailProvider.cpp
+        src/DllMain.cpp
     )
     set(HEADERS
+        src/StepThumbnailProvider.h
+        src/ComPtr.h
     )
 else()
     set(SOURCES
@@ -99,6 +104,16 @@ else()
     )
 endif()
 
+# Add OpenCascade libraries ONLY if not using simple build
+if(NOT SIMPLE_BUILD)
+    set(OCCT_LIBS_LINK ${OCCT_LIBS})
+    set(OCCT_INCLUDE ${OPENCASCADE_INCLUDE_DIR})
+    add_definitions(-DUSE_OPENCASCADE)
+else()
+    set(OCCT_LIBS_LINK)
+    set(OCCT_INCLUDE)
+endif()
+
 # Create DLL
 add_library(STPThumbnailHandler SHARED ${SOURCES} ${HEADERS})
 
@@ -107,18 +122,27 @@ set_target_properties(STPThumbnailHandler PROPERTIES
     LINK_FLAGS "/DEF:C:/Users/cxxyt/project/stpyulan/src/STPThumbnailHandler.def"
 )
 
+# Add delay-load for OpenCascade DLLs if not simple build
+if(NOT SIMPLE_BUILD)
+    # Delay-load OpenCascade DLLs - won't fail if not found
+    set_target_properties(STPThumbnailHandler PROPERTIES
+        LINK_FLAGS "/DEF:C:/Users/cxxyt/project/stpyulan/src/STPThumbnailHandler.def /DELAYLOAD:TKernel.dll /DELAYLOAD:TKMath.dll /DELAYLOAD:TKG3d.dll /DELAYLOAD:TKG2d.dll /DELAYLOAD:TKGeomBase.dll /DELAYLOAD:TKGeomAlgo.dll /DELAYLOAD:TKTopAlgo.dll /DELAYLOAD:TKBRep.dll /DELAYLOAD:TKDESTEP.dll"
+    )
+endif()
+
 # Include directories
 target_include_directories(STPThumbnailHandler PRIVATE
     ${CMAKE_SOURCE_DIR}/src
-    ${OPENCASCADE_INCLUDE_DIR}
+    ${OCCT_INCLUDE}
 )
 
 # Link libraries
 target_link_libraries(STPThumbnailHandler PRIVATE
-    ${OCCT_LIBS}
+    ${OCCT_LIBS_LINK}
     kernel32.lib
     user32.lib
     gdi32.lib
+    msimg32.lib
     ole32.lib
     oleaut32.lib
     shlwapi.lib

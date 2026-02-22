@@ -7,7 +7,13 @@
 #include <string>
 #include <memory>
 
+// Include StepRenderer only when OpenCascade is enabled
+#ifdef USE_OPENCASCADE
 #include "StepRenderer.h"
+#else
+// Simple version - no renderer needed
+#define STEP_RENDERER_DISABLED
+#endif
 
 // {7ED05302-6A2E-4B9D-B8C8-4E4D7F1C5E3A}
 // CLSID for our thumbnail provider
@@ -37,5 +43,7 @@ private:
 
     long m_cRef;
     std::wstring m_tempFilePath;
-    std::unique_ptr<StepRenderer> m_renderer;
+#ifdef USE_OPENCASCADE
+    StepRenderer* m_renderer;  // Use StepRenderer for 3D model rendering
+#endif
 };

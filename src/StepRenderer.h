@@ -4,13 +4,8 @@
 #include <memory>
 #include <windows.h>
 
-// Forward declarations from OpenCascade
-namespace OpenCascade {
-    class TopoDS_Shape;
-}
-
 // STEP file renderer class
-// Uses OpenCascade to read STEP/STP files and render to bitmap
+// Uses Python backend to render STEP/STP files to bitmap
 class StepRenderer
 {
 public:
@@ -31,18 +26,14 @@ public:
     int GetEdgeCount() const { return m_edgeCount; }
 
 private:
-    // Initialize OpenCascade
+    // Initialize renderer
     bool InitOpenCascade();
 
     // Clear current loaded model
     void ClearModel();
 
-    // Render to DC
-    bool RenderToDC(HDC hdc, int width, int height);
-
-    // OpenCascade related - using void* to avoid complex header dependencies
-    void* m_occInstance;
-    void* m_shape;
+    // Fallback rendering when Python is not available
+    HBITMAP RenderFallback(int width, int height);
 
     // Model info
     int m_faceCount;

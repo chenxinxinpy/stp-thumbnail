@@ -22,7 +22,9 @@ CSTPThumbnailProvider::CSTPThumbnailProvider()
     : m_cRef(1)
 {
     Log("Constructor called");
-    m_renderer = std::make_unique<StepRenderer>();
+#ifdef USE_OPENCASCADE
+    m_renderer = nullptr;  // Don't initialize renderer - do it lazily when needed
+#endif
 }
 
 CSTPThumbnailProvider::~CSTPThumbnailProvider()
@@ -32,6 +34,12 @@ CSTPThumbnailProvider::~CSTPThumbnailProvider()
     {
         DeleteFileW(m_tempFilePath.c_str());
     }
+#ifdef USE_OPENCASCADE
+    if (m_renderer) {
+        delete m_renderer;
+        m_renderer = nullptr;
+    }
+#endif
 }
 
 IFACEMETHODIMP CSTPThumbnailProvider::QueryInterface(REFIID riid, void **ppv)
@@ -152,24 +160,85 @@ IFACEMETHODIMP CSTPThumbnailProvider::GetThumbnail(UINT cx, HBITMAP *phbmp, WTS_
 
 bool CSTPThumbnailProvider::GetThumbnailFromFile(const wchar_t* filePath, UINT cx, HBITMAP *phbmp, WTS_ALPHATYPE *pdwAlpha)
 {
-    Log("GetThumbnailFromFile: loading...");
+#ifdef USE_OPENCASCADE
+    Log("GetThumbnailFromFile: loading 3D model...");
     
-    if (!m_renderer->LoadFile(filePath))
-    {
-        Log("LoadFile FAILED");
+    // Use StepRenderer to render the actual 3D model
+    // Create renderer if not already created
+    if (!m_renderer) {
+        m_renderer = new StepRenderer();
+    }
+    StepRenderer* renderer = m_renderer;
+    
+    // Load the STEP file
+    if (!renderer->LoadFile(filePath)) {
+        Log("LoadFile failed - falling back to simple render");
+#else
+    Log("GetThumbnailFromFile: simple mode...");
+#endif
+        // Simple rendering - show filename on gradient background
+        HDC hdcMem = CreateCompatibleDC(nullptr);
+        if (!hdcMem) return false;
+        
+        BITMAPINFO bmi = {};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = cx;
+        bmi.bmiHeader.biHeight = -(int)cx;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        
+        void* bits = nullptr;
+        HBITMAP hBitmap = CreateDIBSection(hdcMem, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (!hBitmap) { DeleteDC(hdcMem); return false; }
+        
+        HBITMAP hOldBitmap = (HBITMAP)SelectObject(hdcMem, hBitmap);
+        
+        // Blue gradient background
+        TRIVERTEX vertices[2] = {
+            {0, 0, 100, 150, 220},
+            {(int)cx, (int)cx, 180, 220, 255}
+        };
+        GRADIENT_RECT rect = {0, 1};
+        GradientFill(hdcMem, vertices, 2, &rect, 1, GRADIENT_FILL_RECT_V);
+        
+        // Draw text
+        SetBkMode(hdcMem, TRANSPARENT);
+        SetTextColor(hdcMem, RGB(255, 255, 255));
+        LOGFONT lf = {};
+        lf.lfHeight = cx / 8;
+        lf.lfWeight = FW_BOLD;
+        HFONT hFont = CreateFontIndirect(&lf);
+        SelectObject(hdcMem, hFont);
+        
+        std::wstring filename = filePath;
+        size_t pos = filename.find_last_of(L"\\/");
+        if (pos != std::wstring::npos) filename = filename.substr(pos + 1);
+        
+        RECT rect2 = {0, 0, (int)cx, (int)cx};
+        DrawTextW(hdcMem, filename.c_str(), -1, &rect2, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        
+        SelectObject(hdcMem, hOldBitmap);
+        DeleteObject(hFont);
+        DeleteDC(hdcMem);
+        
+        *phbmp = hBitmap;
+        *pdwAlpha = WTSAT_RGB;
+#ifdef USE_OPENCASCADE
+        return true;
+    }
+    
+    // Render the 3D model
+    HBITMAP hBitmap = renderer->RenderThumbnail(cx, cx);
+    if (!hBitmap) {
+        Log("RenderThumbnail failed");
         return false;
     }
-
-    HBITMAP hBitmap = m_renderer->RenderThumbnail(cx, cx);
-    if (!hBitmap)
-    {
-        Log("RenderThumbnail returned NULL");
-        return false;
-    }
-
+    
     *phbmp = hBitmap;
     *pdwAlpha = WTSAT_RGB;
-    Log("GetThumbnailFromFile: DONE");
+    Log("GetThumbnailFromFile: DONE (3D model)");
+#endif
     return true;
 }
 
